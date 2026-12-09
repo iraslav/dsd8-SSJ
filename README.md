@@ -12,11 +12,22 @@
 
 ## Team and Contributions
 
-| Team member | Registration No. | Responsibility |
-|---|---|---|
-| Sayed Ahmed Ali Shah | 133-23-0032 | Datapath |
-| Jai Kumar | 133-23-0027 | Control and system integration |
-| Sagar Ali | 133-23-0008 | Debugger, tools and infrastructure |
+<table align="center">
+  <tr>
+    <td align="center" width="260">
+      <img src="assets/sayed-ahmed-ali-shah.jpg" alt="Sayed Ahmed Ali Shah" width="200"><br>
+      <b>Sayed Ahmed Ali Shah</b><br>133-23-0032<br>Datapath
+    </td>
+    <td align="center" width="260">
+      <img src="assets/jai-kumar.jpg" alt="Jai Kumar" width="200"><br>
+      <b>Jai Kumar</b><br>133-23-0027<br>Control and system integration
+    </td>
+    <td align="center" width="260">
+      <img src="assets/sagar-ali.jpg" alt="Sagar Ali" width="200"><br>
+      <b>Sagar Ali</b><br>133-23-0008<br>Debugger, tools and infrastructure
+    </td>
+  </tr>
+</table>
 
 ### Sayed Ahmed Ali Shah (133-23-0032): Datapath
 
