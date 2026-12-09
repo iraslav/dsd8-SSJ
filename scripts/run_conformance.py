@@ -83,9 +83,8 @@ def compile_and_simulate_dut(hex_path, work_dir, test_name, rtl_dir, vcd_path=No
     if r.returncode != 0:
         return None, f"iverilog compile failed:\n{r.stdout}{r.stderr}"
 
-    dut_trace.unlink(missing_ok=True)
-    if vcd_path is not None:
-        vcd_path.unlink(missing_ok=True)
+    if vcd_path is not None and vcd_path.exists():
+        vcd_path.unlink()
 
     sim_cmd = [
         "vvp", str(sim_bin),

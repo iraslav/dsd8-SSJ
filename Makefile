@@ -1,6 +1,6 @@
 # Makefile -- the four commands that certify this repository.
 #
-#   make lint         verilator --lint-only on rtl/ (no inferred latches, etc.)
+#   make lint         verilator --lint-only on both board tops (no inferred latches, etc.)
 #   make test         every unit testbench under tb/ (tb_*.v except tb_dsd8.v)
 #   make conformance  the full conformance suite (tests/conformance/*.asm)
 #   make all          lint + test + conformance, in that order
@@ -11,7 +11,10 @@
 
 PYTHON ?= python3
 
-.PHONY: all lint test conformance clean
+.PHONY: all lint test conformance waveform clean
+
+PROGRAM ?= sample01_multiply
+WAVEFORM ?= build/waveforms/$(PROGRAM).vcd
 
 all: lint test conformance
 
@@ -23,6 +26,9 @@ test:
 
 conformance:
 	$(PYTHON) scripts/run_conformance.py
+
+waveform:
+	$(PYTHON) scripts/run_conformance.py $(PROGRAM) --vcd $(WAVEFORM)
 
 clean:
 	rm -rf build

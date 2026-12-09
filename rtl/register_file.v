@@ -11,10 +11,6 @@
 //     the next cycle onward (do not add write-through forwarding you
 //     were not asked for -- it will not match the reference)
 //
-// The body below is an unimplemented placeholder: registers always
-// reset to zero (so that much is already correct) but writes and reads
-// are not wired up yet. Replace the TODOs.
-
 module register_file (
     input  wire       clk,
     input  wire       rst_n,
@@ -36,9 +32,7 @@ module register_file (
                 regs[i] <= 8'h00;
             end
         end else begin
-            if (we) begin
-                regs[wa] <= wd;
-            end
+            if (we) regs[wa] <= wd;
         end
     end
 

@@ -19,8 +19,8 @@ module flags_reg (
     always @(posedge clk) begin
         if (!rst_n) begin
             flags_out <= 4'b0000;
-        end else if (flags_we) begin
-            flags_out <= flags_in;
+        end else begin
+            if (flags_we) flags_out <= flags_in;
         end
     end
 

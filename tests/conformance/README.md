@@ -2,11 +2,7 @@
 
 `sample01_multiply.asm` and `sample02_popcount.asm` are the two fully
 deterministic worked examples from the spec's Appendix B (B.1 and
-B.2). This directory also includes `case10_unmapped_io.asm`.
-The other directed cases are stored in `DSD_my_files/conformance/` and
-`dsd8-SSJ/tests/conformance/` at the repository root. To run them together,
-copy those assembly files into this directory in a temporary checkout.
-The `case03` through `case12` programs add directed coverage for
+B.2). The `case03` through `case12` programs add directed coverage for
 arithmetic edges, all conditional branches, shifts, memory bounds and
 zero initialization, register-indirect addressing, board and unmapped
 I/O, the SLOW_ECHO ready handshake, flags preservation, and jumps.

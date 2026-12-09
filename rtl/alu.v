@@ -25,67 +25,53 @@ module alu (
     output wire       flag_v
 );
 
-    reg [7:0] alu_out;
-    reg       c_out;
-    reg       v_out;
+    reg [7:0] result_r;
+    reg       carry_r;
+    reg       overflow_r;
+    reg [8:0] extended_sum;
 
-    wire [8:0] add9 = {1'b0, a} + {1'b0, b};
-    wire [8:0] sub9 = {1'b0, a} + {1'b0, ~b} + 9'h001;
+    always @* begin
+        result_r = 8'h00;
+        carry_r = 1'b0;
+        overflow_r = 1'b0;
+        extended_sum = 9'h000;
 
-    always @(*) begin
         case (op)
-            4'h4: begin // ADD
-                alu_out = add9[7:0];
-                c_out   = add9[8];
-                v_out   = (a[7] == b[7]) && (add9[7] != a[7]);
+            4'h4: begin
+                extended_sum = {1'b0, a} + {1'b0, b};
+                result_r = extended_sum[7:0];
+                carry_r = extended_sum[8];
+                overflow_r = (~(a[7] ^ b[7])) & (result_r[7] ^ a[7]);
             end
-            4'h5: begin // SUB
-                alu_out = sub9[7:0];
-                c_out   = sub9[8]; // C=1 means NO borrow (a >= b)
-                v_out   = (a[7] != b[7]) && (sub9[7] != a[7]);
+            4'h5, 4'hB: begin
+                extended_sum = {1'b0, a} + {1'b0, ~b} + 9'h001;
+                result_r = extended_sum[7:0];
+                carry_r = extended_sum[8];
+                overflow_r = (a[7] ^ b[7]) & (result_r[7] ^ a[7]);
             end
-            4'h6: begin // AND
-                alu_out = a & b;
-                c_out   = 1'b0;
-                v_out   = 1'b0;
+            4'h6: result_r = a & b;
+            4'h7: result_r = a | b;
+            4'h8: result_r = a ^ b;
+            4'h9: begin
+                result_r = {a[6:0], 1'b0};
+                carry_r = a[7];
             end
-            4'h7: begin // OR
-                alu_out = a | b;
-                c_out   = 1'b0;
-                v_out   = 1'b0;
-            end
-            4'h8: begin // XOR
-                alu_out = a ^ b;
-                c_out   = 1'b0;
-                v_out   = 1'b0;
-            end
-            4'h9: begin // SHL
-                alu_out = {a[6:0], 1'b0};
-                c_out   = a[7];
-                v_out   = 1'b0;
-            end
-            4'hA: begin // SHR
-                alu_out = {1'b0, a[7:1]};
-                c_out   = a[0];
-                v_out   = 1'b0;
-            end
-            4'hB: begin // CMP
-                alu_out = sub9[7:0];
-                c_out   = sub9[8];
-                v_out   = (a[7] != b[7]) && (sub9[7] != a[7]);
+            4'hA: begin
+                result_r = {1'b0, a[7:1]};
+                carry_r = a[0];
             end
             default: begin
-                alu_out = 8'h00;
-                c_out   = 1'b0;
-                v_out   = 1'b0;
+                result_r = 8'h00;
+                carry_r = 1'b0;
+                overflow_r = 1'b0;
             end
         endcase
     end
 
-    assign result = alu_out;
-    assign flag_z = (alu_out == 8'h00);
-    assign flag_n = alu_out[7];
-    assign flag_c = c_out;
-    assign flag_v = v_out;
+    assign result = result_r;
+    assign flag_z = (result_r == 8'h00);
+    assign flag_n = result_r[7];
+    assign flag_c = carry_r;
+    assign flag_v = overflow_r;
 
 endmodule
