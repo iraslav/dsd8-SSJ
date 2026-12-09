@@ -44,36 +44,31 @@ module io_bus (
     input  wire        periph_ready
 );
 
-    wire is_periph = (io_port >= 8'h20);
+    wire request = io_rd | io_wr;
+    wire peripheral_port = (io_port >= 8'h20);
 
     assign periph_port  = io_port;
     assign periph_wdata = io_wdata;
-    assign periph_rd    = io_rd && is_periph;
-    assign periph_wr    = io_wr && is_periph;
+    assign periph_rd    = peripheral_port & io_rd;
+    assign periph_wr    = peripheral_port & io_wr;
+    assign io_ready     = !request || !peripheral_port || periph_ready;
 
-    reg [7:0] local_rdata;
-    always @(*) begin
-        case (io_port)
-            8'h00:   local_rdata = switches;
-            8'h01:   local_rdata = {3'b000, buttons};
-            default: local_rdata = 8'h00;
-        endcase
-    end
-
-    assign io_rdata = is_periph ? periph_rdata : local_rdata;
-    assign io_ready = !(io_rd || io_wr) || !is_periph || periph_ready;
+    assign io_rdata = (io_port == 8'h00) ? switches :
+                      (io_port == 8'h01) ? {3'b000, buttons} :
+                      peripheral_port ? periph_rdata : 8'h00;
 
     always @(posedge clk) begin
         if (!rst_n) begin
             leds       <= 8'h00;
             seg_value  <= 8'h00;
             seg_enable <= 8'h00;
-        end else if (io_wr) begin
+        end else if (io_wr && io_ready) begin
             case (io_port)
-                8'h02: leds       <= io_wdata;
-                8'h10: seg_value  <= io_wdata;
+                8'h02: leds <= io_wdata;
+                8'h10: seg_value <= io_wdata;
                 8'h11: seg_enable <= io_wdata;
-                default: ;
+                default: begin
+                end
             endcase
         end
     end

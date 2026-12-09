@@ -10,10 +10,6 @@
 // chooses which ones are meaningful, based on opcode. This module
 // should never look at opcode to decide what to output.
 //
-// The body below is an unimplemented placeholder (every output tied to
-// zero, so this compiles and lints clean with no inferred latches).
-// Replace each assign with the correct bit slice.
-
 module instr_decoder (
     input  wire [15:0] instr,
     output wire [3:0]  opcode,   // instr[15:12]

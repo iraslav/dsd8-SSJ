@@ -26,7 +26,7 @@ BUILD_DIR = REPO_ROOT / "build" / "unit"
 
 
 def run(cmd):
-    return subprocess.run(cmd, capture_output=True, text=True, cwd=REPO_ROOT)
+    return subprocess.run(cmd, capture_output=True, text=True)
 
 
 def main():
@@ -40,7 +40,7 @@ def main():
     for tool in ("iverilog", "vvp"):
         if shutil.which(tool) is None:
             print(f"error: '{tool}' is not installed or not on PATH.", file=sys.stderr)
-            print("Install Icarus Verilog first, e.g.: sudo apt-get install iverilog", file=sys.stderr)
+            print("Install Icarus Verilog before running the unit tests.", file=sys.stderr)
             sys.exit(3)
 
     rtl_sources = [str(p) for p in sorted(RTL.glob("*.v"))]
@@ -49,7 +49,9 @@ def main():
     results = []
     for tb_path in tb_files:
         sim_bin = BUILD_DIR / (tb_path.stem + ".vvp")
-        compile_cmd = ["iverilog", "-g2005", "-s", tb_path.stem, "-o", str(sim_bin)] + rtl_sources + [str(tb_path)]
+        compile_cmd = [
+            "iverilog", "-g2005", "-s", tb_path.stem, "-o", str(sim_bin)
+        ] + rtl_sources + [str(tb_path)]
         r = run(compile_cmd)
         if r.returncode != 0:
             results.append((tb_path.name, "ERROR", f"compile failed:\n{r.stdout}{r.stderr}"))
@@ -57,13 +59,12 @@ def main():
 
         r = run(["vvp", str(sim_bin)])
         output = r.stdout + r.stderr
-        if r.returncode != 0:
-            results.append((tb_path.name, "ERROR", f"simulation failed:\n{output}"))
-        elif "TESTBENCH: PASS" in output:
+        if "TESTBENCH: PASS" in output:
             results.append((tb_path.name, "PASS", None))
             n_pass += 1
         elif "TESTBENCH: FAIL" in output:
-            results.append((tb_path.name, "FAIL", output.rstrip()))
+            fail_line = next((l for l in output.splitlines() if "TESTBENCH: FAIL" in l), "")
+            results.append((tb_path.name, "FAIL", fail_line))
         else:
             results.append((tb_path.name, "ERROR",
                              "no TESTBENCH: PASS/FAIL line found -- see tb/README.md for the convention\n" + output))

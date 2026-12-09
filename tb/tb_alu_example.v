@@ -2,10 +2,6 @@
 // testbench, for the pattern Section 8.5 (R24) requires of every
 // module, not just the ALU.
 //
-// This testbench will FAIL against the placeholder alu.v in this
-// template -- that is expected and correct: it means the harness is
-// doing its job. It stops failing once you implement alu.v for real.
-//
 // What makes a testbench "self-checking": it computes the expected
 // result *independently* of the DUT (the `expected_*` functions below
 // are a second, independent statement of Section 2.3's truth table --
@@ -16,12 +12,8 @@
 // "TESTBENCH: PASS" or "TESTBENCH: FAIL" on stdout -- keep that
 // convention in every unit testbench you write for the other modules.
 //
-// This is a small DIRECTED test (one vector per opcode, plus the
-// documented corner-case operands 0x00/0x01/0x7F/0x80/0xFF). It does
-// NOT satisfy R24's "at least 10,000 random operand pairs" requirement
-// by itself -- extend it (or write a second testbench) with a
-// constrained-random loop before you rely on it for your verification
-// report.
+// In addition to directed corner cases, each arithmetic/logic opcode
+// is checked against 10,000 deterministic pseudo-random operand pairs.
 
 `timescale 1ns/1ps
 
@@ -34,6 +26,9 @@ module tb_alu_example;
 
     integer errors;
     integer i;
+    integer op_index;
+    reg [31:0] random_state;
+    reg [3:0] random_op;
 
     alu dut (
         .a(a), .b(b), .op(op),
@@ -83,12 +78,12 @@ module tb_alu_example;
     function expected_overflow;
         input [7:0] fa, fb;
         input [3:0] fop;
-        reg [7:0] result;
         reg result7, a7;
+        reg [7:0] result_value;
         begin
             a7 = fa[7];
-            result = expected_result(fa, fb, fop);
-            result7 = result[7];
+            result_value = expected_result(fa, fb, fop);
+            result7 = result_value[7];
             case (fop)
                 4'h4:    expected_overflow = (fa[7] == fb[7]) && (result7 != a7);
                 4'h5, 4'hB: expected_overflow = (fa[7] != fb[7]) && (result7 != a7);
@@ -142,6 +137,28 @@ module tb_alu_example;
             check(8'h01, a, 4'h4, "ADD corner (b)");
             check(a, 8'h01, 4'h5, "SUB corner (a)");
             check(8'h01, a, 4'h5, "SUB corner (b)");
+        end
+
+        random_state = 32'hD5D8_2026;
+        for (op_index = 0; op_index < 8; op_index = op_index + 1) begin
+            case (op_index)
+                0: random_op = 4'h4;
+                1: random_op = 4'h5;
+                2: random_op = 4'h6;
+                3: random_op = 4'h7;
+                4: random_op = 4'h8;
+                5: random_op = 4'h9;
+                6: random_op = 4'hA;
+                default: random_op = 4'hB;
+            endcase
+            for (i = 0; i < 10000; i = i + 1) begin
+                random_state = {random_state[30:0],
+                                random_state[31] ^ random_state[21] ^
+                                random_state[1] ^ random_state[0]};
+                a = random_state[7:0];
+                b = random_state[15:8];
+                check(a, b, random_op, "deterministic random");
+            end
         end
 
         if (errors == 0) begin

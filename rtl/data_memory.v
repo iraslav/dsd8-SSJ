@@ -36,9 +36,7 @@ module data_memory (
     end
 
     always @(posedge clk) begin
-        if (we) begin
-            mem[addr] <= wdata;
-        end
+        if (we) mem[addr] <= wdata;
     end
 
     assign rdata = mem[addr];

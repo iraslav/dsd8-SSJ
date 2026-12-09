@@ -83,16 +83,7 @@ module tb_debug_tap;
         end
     endtask
 
-    reg [1023:0] vcd_file;
-
     initial begin
-        if ($value$plusargs("VCD=%s", vcd_file)) begin
-            $dumpfile(vcd_file);
-        end else begin
-            $dumpfile("build/tb_debug_tap.vcd");
-        end
-        $dumpvars(0, tb_debug_tap);
-
         tck = 1'b0;
         rst_n = 1'b0;
         tms = 1'b1;
