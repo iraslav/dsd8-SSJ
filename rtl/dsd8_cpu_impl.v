@@ -100,6 +100,7 @@ module dsd8_cpu_impl (
     assign rf_we = cu_rf_we && execution_enable &&
                    !(opcode == 4'hE && io_dir);
     assign breakpoint_hit = debug_break_enable_sync &&
+                            (debug_break_addr_meta == debug_break_addr_sync) &&
                             (imem_addr == debug_break_addr_sync) &&
                             !breakpoint_skip && !cu_halted;
     assign cu_opcode = run_allowed ? opcode : 4'h0;
@@ -252,7 +253,7 @@ module dsd8_cpu_impl (
                 debug_stopped <= 1'b0;
                 step_active <= 1'b1;
                 breakpoint_skip <= 1'b1;
-            end else if (debug_run_sync && !debug_run_sync_d) begin
+            end else if (debug_run_sync != debug_run_sync_d) begin
                 debug_stopped <= 1'b0;
                 step_active <= 1'b0;
                 breakpoint_skip <= 1'b1;
