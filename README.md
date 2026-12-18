@@ -90,44 +90,13 @@ We are a three-member team in the Digital System Design course at **Sukkur IBA U
 
 ## 2. Project implementation Gantt chart
 
-```mermaid
-gantt
-title DSD-8 Implementation Schedule by Course Week
-dateFormat X
-axisFormat ""
-section Datapath (Sayed Ahmed)
-alu, register_file, flags_reg + tb_alu_example     :d1, 0, 2w
-prog_counter, data_memory + arithmetic conformance   :d2, 1209600, 2w
-section Control & Top (Jai Kumar)
-instr_decoder, instr_memory, control_unit, io_bus    :c1, 0, 2w
-dsd8_cpu, dsd8_top, tb_io_stall + I/O conformance    :c2, 1209600, 2w
-section JTAG & CI (Sagar Ali)
-Assembler, golden sim, lint, CI & conformance runner :j1, 0, 2w
-dsd8_debug_tap, dsd8_debug_top, CDC & debug TBs      :j2, 1814400, 2w
-section Whole Team
-M1-M3 Core integration & golden trace alignment      :m1, 604800, 2w
-M4-M6 Full conformance, bug fixes, report & polish   :m2, 2419200, 2w
-```
+![DSD-8 Implementation Gantt Chart](assets/dsd8_gantt_chart.png)
 
 ---
 
 ## 3. Tools and platforms used
 
-```mermaid
-flowchart LR
-    A["VS Code<br/>Verilog &amp; Python"] --> B["tools/dsd8asm.py<br/>Two-Pass Assembler"]
-    B --> C[".hex Image"]
-    C --> D["Icarus Verilog 12<br/>(iverilog + vvp)"]
-    C --> E["tools/dsd8sim.py<br/>Golden ISA Model"]
-    D --> F["*.dut.trace + .vcd"]
-    E --> G["*.gold.trace"]
-    F --> H{"scripts/run_conformance.py<br/>Exact Line Diff"}
-    G --> H
-    H --> I["PASS / First Mismatch"]
-    F --> J["GTKWave / Matplotlib<br/>Waveform Plots"]
-    A --> K["Verilator 5.020<br/>--lint-only -Wall"]
-    A --> L["Git + GitHub<br/>PRs &amp; CI"]
-```
+![DSD-8 Toolchain & Verification Pipeline](assets/dsd8_tool_flow.png)
 
 | Tool | Version / Role | Why Chosen |
 |---|---|---|
@@ -240,16 +209,7 @@ flowchart TD
 
 ### Control Unit FSM
 
-```mermaid
-stateDiagram-v2
-    [*] --> RUN : !rst_n
-    RUN --> RUN : ordinary instruction (pc_en=1, retire=1)
-    RUN --> IO_WAIT : opcode == 0xE (IN / OUT)
-    RUN --> STOPPED : opcode == 0xF (HLT)
-    IO_WAIT --> IO_WAIT : io_ready == 0 (stall PC &amp; state)
-    IO_WAIT --> RUN : io_ready == 1 (pc_en=1, retire=1)
-    STOPPED --> STOPPED : halted = 1 (until rst_n)
-```
+![DSD-8 Control Unit FSM](assets/dsd8_control_fsm.png)
 
 ### Real Simulation Waveform 1: `sample01_multiply` (Single-Cycle Execution)
 
