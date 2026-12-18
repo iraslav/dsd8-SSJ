@@ -85,6 +85,7 @@ module tb_io_stall;
         errors = 0;
 
         repeat (3) @(posedge clk);
+        @(negedge clk);
         rst_n = 1'b1;
         wait (io_wr === 1'b1);
         io_ready = 1'b0;

@@ -114,6 +114,7 @@ module tb_debug_cpu;
         errors = 0;
 
         repeat (3) @(posedge clk);
+        @(negedge clk);
         rst_n = 1'b1;
         wait_cycles(8);
         if (!debug_halted || debug_pc !== 9'h002 || retire_count != 2) begin
