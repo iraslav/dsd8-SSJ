@@ -170,23 +170,7 @@ DSD-8 is an 8-bit Harvard microprocessor with fixed 16-bit instructions, separat
 ---
 
 ## 6. System architecture
-
-```mermaid
-flowchart TD
-    TOP["dsd8_top / dsd8_debug_top<br/>(clk, rst_n, switches, buttons, leds, seg, an, halted)"]
-    TOP --> IMEM["instr_memory (512×16 ROM)"]
-    TOP --> WRAP["dsd8_cpu (frozen wrapper) / dsd8_cpu_impl"]
-    TOP --> BUS["io_bus (0x00–0x1F local, 0x20–0xFF peripheral)"]
-    TOP -.->|"JTAG pins (dsd8_debug_top)"| TAP["dsd8_debug_tap (TCK domain)"]
-
-    WRAP --> PC["prog_counter"]
-    WRAP --> DEC["instr_decoder"]
-    WRAP --> RF["register_file"]
-    WRAP --> ALU["alu"]
-    WRAP --> FLG["flags_reg"]
-    WRAP --> DMEM["data_memory"]
-    WRAP --> CU["control_unit"]
-    BUS -.->|"sim/peripherals.v"| PER["UART, TIMER, SLOW_ECHO"]
+![ System architecture](aassets/dsd8_system_architecture.png)
 ```
 
 ### I/O Port Map (`rtl/io_bus.v` & `sim/peripherals.v`)
