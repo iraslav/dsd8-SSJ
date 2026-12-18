@@ -170,7 +170,7 @@ DSD-8 is an 8-bit Harvard microprocessor with fixed 16-bit instructions, separat
 ---
 
 ## 6. System architecture
-![ System architecture](aassets/dsd8_system_architecture.png)
+![System architecture](assets/dsd8_system_architecture.png)
 ```
 
 ### I/O Port Map (`rtl/io_bus.v` & `sim/peripherals.v`)
