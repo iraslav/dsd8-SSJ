@@ -30,6 +30,7 @@ module dsd8_cpu (
     wire [3:0] debug_flags_unused;
     wire [7:0] debug_reg_data_unused;
     wire [31:0] debug_trace_data_unused;
+    wire debug_break_ack_unused;
 
     dsd8_cpu_impl core (
         .clk                (clk),
@@ -58,8 +59,11 @@ module dsd8_cpu (
         .debug_run_request  (1'b0),
         .debug_break_enable (1'b0),
         .debug_break_addr   (9'h000),
+        .debug_break_update_toggle (1'b0),
+        .debug_tap_reset_toggle (1'b0),
         .debug_reg_addr     (3'h0),
         .debug_trace_index  (3'h0),
+        .debug_break_ack_toggle (debug_break_ack_unused),
         .debug_halted       (debug_halted_unused),
         .debug_pc           (debug_pc_unused),
         .debug_ir           (debug_ir_unused),
@@ -71,7 +75,8 @@ module dsd8_cpu (
     /* verilator lint_off UNUSEDSIGNAL */
     wire unused_debug = debug_halted_unused ^ ^debug_pc_unused ^
                         ^debug_ir_unused ^ ^debug_flags_unused ^
-                        ^debug_reg_data_unused ^ ^debug_trace_data_unused;
+                        ^debug_reg_data_unused ^ ^debug_trace_data_unused ^
+                        debug_break_ack_unused;
     /* verilator lint_on UNUSEDSIGNAL */
 
 endmodule

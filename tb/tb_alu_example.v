@@ -29,6 +29,14 @@ module tb_alu_example;
     integer op_index;
     reg [31:0] random_state;
     reg [3:0] random_op;
+    reg [1023:0] vcd_path;
+
+    initial begin
+        if ($value$plusargs("VCD=%s", vcd_path)) begin
+            $dumpfile(vcd_path);
+            $dumpvars(0, tb_alu_example);
+        end
+    end
 
     alu dut (
         .a(a), .b(b), .op(op),

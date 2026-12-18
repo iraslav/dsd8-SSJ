@@ -25,8 +25,11 @@ module dsd8_cpu_impl (
     input  wire        debug_run_request,
     input  wire        debug_break_enable,
     input  wire [8:0]  debug_break_addr,
+    input  wire        debug_break_update_toggle,
+    input  wire        debug_tap_reset_toggle,
     input  wire [2:0]  debug_reg_addr,
     input  wire [2:0]  debug_trace_index,
+    output wire        debug_break_ack_toggle,
     output wire        debug_halted,
     output wire [8:0]  debug_pc,
     output wire [15:0] debug_ir,
@@ -81,10 +84,14 @@ module dsd8_cpu_impl (
     reg debug_run_meta;
     reg debug_run_sync;
     reg debug_run_sync_d;
-    reg debug_break_enable_meta;
-    reg debug_break_enable_sync;
-    reg [8:0] debug_break_addr_meta;
-    reg [8:0] debug_break_addr_sync;
+    reg debug_break_update_meta;
+    reg debug_break_update_sync;
+    reg debug_break_update_seen;
+    reg debug_tap_reset_meta;
+    reg debug_tap_reset_sync;
+    reg debug_tap_reset_seen;
+    reg debug_break_enable_active;
+    reg [8:0] debug_break_addr_active;
     reg debug_stopped;
     reg step_active;
     reg breakpoint_skip;
@@ -99,9 +106,8 @@ module dsd8_cpu_impl (
     assign execution_enable = rst_n && run_allowed;
     assign rf_we = cu_rf_we && execution_enable &&
                    !(opcode == 4'hE && io_dir);
-    assign breakpoint_hit = debug_break_enable_sync &&
-                            (debug_break_addr_meta == debug_break_addr_sync) &&
-                            (imem_addr == debug_break_addr_sync) &&
+    assign breakpoint_hit = debug_break_enable_active &&
+                            (imem_addr == debug_break_addr_active) &&
                             !breakpoint_skip && !cu_halted;
     assign cu_opcode = run_allowed ? opcode : 4'h0;
     assign effective_io_ready = io_ready && execution_enable;
@@ -113,6 +119,7 @@ module dsd8_cpu_impl (
     assign debug_flags = flags;
     assign debug_reg_data = debug_registers[debug_reg_addr];
     assign debug_trace_data = {3'b000, trace_buffer[trace_read_addr]};
+    assign debug_break_ack_toggle = debug_break_update_seen;
 
     assign rf_wdata = (wb_sel == 2'b00) ? alu_result :
                       (wb_sel == 2'b01) ? mem_rdata :
@@ -225,10 +232,14 @@ module dsd8_cpu_impl (
             debug_run_meta <= 1'b0;
             debug_run_sync <= 1'b0;
             debug_run_sync_d <= 1'b0;
-            debug_break_enable_meta <= 1'b0;
-            debug_break_enable_sync <= 1'b0;
-            debug_break_addr_meta <= 9'h000;
-            debug_break_addr_sync <= 9'h000;
+            debug_break_update_meta <= 1'b0;
+            debug_break_update_sync <= 1'b0;
+            debug_break_update_seen <= 1'b0;
+            debug_tap_reset_meta <= 1'b0;
+            debug_tap_reset_sync <= 1'b0;
+            debug_tap_reset_seen <= 1'b0;
+            debug_break_enable_active <= 1'b0;
+            debug_break_addr_active <= 9'h000;
             debug_stopped <= 1'b0;
             step_active <= 1'b0;
             breakpoint_skip <= 1'b0;
@@ -241,10 +252,26 @@ module dsd8_cpu_impl (
             debug_run_meta <= debug_run_request;
             debug_run_sync <= debug_run_meta;
             debug_run_sync_d <= debug_run_sync;
-            debug_break_enable_meta <= debug_break_enable;
-            debug_break_enable_sync <= debug_break_enable_meta;
-            debug_break_addr_meta <= debug_break_addr;
-            debug_break_addr_sync <= debug_break_addr_meta;
+            debug_break_update_meta <= debug_break_update_toggle;
+            debug_break_update_sync <= debug_break_update_meta;
+            debug_tap_reset_meta <= debug_tap_reset_toggle;
+            debug_tap_reset_sync <= debug_tap_reset_meta;
+
+            // Bundled-data CDC: the TAP holds the address and enable stable
+            // until this synchronized request toggle is acknowledged. Capture
+            // both fields on one clk edge, then return the toggle as the ack.
+            if (debug_tap_reset_sync != debug_tap_reset_seen) begin
+                debug_break_enable_active <= 1'b0;
+                debug_break_addr_active <= 9'h000;
+                debug_tap_reset_seen <= debug_tap_reset_sync;
+                // Discard any request that was in flight when TAP reset
+                // occurred; the reset event is the authoritative update.
+                debug_break_update_seen <= debug_break_update_sync;
+            end else if (debug_break_update_sync != debug_break_update_seen) begin
+                debug_break_enable_active <= debug_break_enable;
+                debug_break_addr_active <= debug_break_addr;
+                debug_break_update_seen <= debug_break_update_sync;
+            end
 
             if (debug_halt_sync) begin
                 debug_stopped <= 1'b1;
@@ -266,7 +293,7 @@ module dsd8_cpu_impl (
                 debug_stopped <= 1'b1;
                 step_active <= 1'b0;
             end
-            if (retire || imem_addr != debug_break_addr_sync) begin
+            if (retire || imem_addr != debug_break_addr_active) begin
                 breakpoint_skip <= 1'b0;
             end
         end

@@ -24,6 +24,14 @@ module tb_io_stall;
     wire [3:0] retire_flags;
     integer retire_count;
     integer errors;
+    reg [1023:0] vcd_path;
+
+    initial begin
+        if ($value$plusargs("VCD=%s", vcd_path)) begin
+            $dumpfile(vcd_path);
+            $dumpvars(0, tb_io_stall);
+        end
+    end
 
     always #5 clk = ~clk;
 
