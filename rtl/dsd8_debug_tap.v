@@ -75,7 +75,9 @@ module dsd8_debug_tap (
     always @(posedge tck) begin
         if (!rst_n) begin
             state <= TEST_LOGIC_RESET;
+            ir_shift <= 4'b0001;
             current_ir <= IR_IDCODE;
+            dr_shift <= 32'h0000_0000;
             debug_halt_request <= 1'b0;
             debug_step_request <= 1'b0;
             debug_run_request <= 1'b0;
@@ -102,7 +104,12 @@ module dsd8_debug_tap (
                         default: dr_shift <= 32'h0000_0000;
                     endcase
                 end
-                SHIFT_DR: dr_shift <= {tdi, dr_shift[31:1]};
+                SHIFT_DR: begin
+                    if (current_ir >= IR_IDCODE && current_ir <= IR_TRACE_READ)
+                        dr_shift <= {tdi, dr_shift[31:1]};
+                    else
+                        dr_shift[0] <= tdi;
+                end
                 UPDATE_DR: begin
                     if (current_ir == IR_CONTROL) begin
                         debug_break_enable <= dr_shift[2];
@@ -121,7 +128,7 @@ module dsd8_debug_tap (
                             end
                             2'b11: begin
                                 debug_halt_request <= 1'b0;
-                                debug_run_request <= 1'b1;
+                                debug_run_request <= ~debug_run_request;
                             end
                             default: begin
                             end
