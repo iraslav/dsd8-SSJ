@@ -110,9 +110,10 @@ course suite. No official external suite was present in the repository.
 The unit benches were run with `+VCD=...` after the final RTL changes. VCD
 headers and scopes were inspected from the generated files to confirm the
 expected DUT hierarchy and signal presence. The self-checking benches also
-reported PASS. GTKWave was not visually opened because its GTK display could
-not initialize in this headless environment; therefore visual waveform
-inspection is reported as partial rather than complete.
+reported PASS. GTKWave 3.3.116 was then launched in an isolated X session,
+the selected signals were loaded by Tcl, and each capture was rendered to
+PostScript and visually reviewed as a converted image. This is an actual
+GTKWave inspection, not only a text-level VCD check.
 
 | VCD | Stimulus, clocks, and reset | Important signals | Observed result/conclusion |
 |---|---|---|---|
@@ -123,6 +124,25 @@ inspection is reported as partial rather than complete.
 | `build/waveforms/debug_cpu.vcd` | Direct CPU debug bench, 10 ns `clk`, synchronous reset, halt/step/run/breakpoint stimulus | debug halted/PC, retire, breakpoint hit, active breakpoint bundle, request/ack toggle, trace data | Bench PASS; VCD contains halt, single-step, breakpoint, trace, and CDC acknowledgement signals. |
 | `build/waveforms/debug_tap_reset_scan.vcd` | TAP bench, 10 ns `TCK`, external reset followed by IR/DR scans and five-TMS reset | TAP state/next state, `current_ir`, `ir_shift`, `dr_shift`, TDO, command outputs, breakpoint toggle | Bench PASS; VCD contains all 16 state parameters and scan/reset signals. |
 | `build/waveforms/debug_breakpoint_cdc.vcd` | CPU `clk` period 10 ns and unrelated `TCK` period 14 ns, different phase; synchronous reset and multiple transfers | request meta/sync/seen, active enable/address, reset event, ack, breakpoint hit, PC | Bench PASS; VCD contains the coherent active bundle, request/ack path, reset event, and breakpoint comparator. |
+
+Visual observations from the GTKWave renders:
+
+- `phase1_debug_tap.vcd`: `TCK`, `TMS`, `TDI`, and `TDO` activity is visible
+  alongside IR/DR state, `current_ir`, command toggles, and breakpoint reset
+  behavior. The scan sequence returns to `IDCODE` after the TMS reset.
+- `phase1_breakpoint_cdc.vcd`: the source address changes from `0x155` to
+  `0x00A`, the active CPU-domain address follows only after the synchronized
+  request/ack path, and breakpoint-hit/halted transitions occur at the tested
+  destinations.
+- `phase1_debug_cpu.vcd`: halt, step, run, breakpoint-hit, retire pulses, and
+  rolling trace-pointer changes are visible in the expected sequence.
+- `phase2_alu.vcd`: operand/opcode changes, result activity, and Z/N/C/V flag
+  activity are visible across the directed and randomized ALU run.
+- `phase2_io_stall.vcd`: the PC and I/O request fields hold while `io_ready`
+  is low; retirement resumes when ready returns high.
+- `phase2_sample01_multiply.vcd`: reset release, clocking, instruction/retire
+  activity, register writeback fields, and flags are visible for the
+  conformance execution.
 
 The generated files are retained under `build/waveforms/` for later GTKWave
 inspection on a machine with a display.
@@ -137,7 +157,7 @@ inspection on a machine with a display.
 | Conformance tests | PASS | `make all`: 12/12 local programs, exact trace comparisons |
 | Verilator lint | PASS | `make all`: clean for both tops |
 | Waveform generation | PASS | Five unit-bench VCDs plus two conformance VCDs generated |
-| Visual waveform inspection | PARTIAL | Signal headers/scopes and testbench evidence inspected; GTKWave GUI unavailable in headless session |
+| Visual waveform inspection | COMPLETE | GTKWave 3.3.116 loaded and rendered six selected VCD captures in an isolated X session; the resulting traces were visually reviewed |
 
 ## 8. Remaining limitations and unresolved issues
 
