@@ -349,16 +349,19 @@ is high.
 ## 9. JTAG-style debug add-on
 
 The optional debugger is a TAP-based internal control/status path. TCK-domain
-scan commands produce control signals; command and breakpoint signals are
-synchronized into the CPU clock domain. The retire interface feeds the
+scan commands produce control signals; single-bit commands cross through
+two-flop synchronizers, while the breakpoint enable/address payload crosses
+with a request/acknowledgement toggle. The retire interface feeds the
 debugger's register snapshot and rolling trace.
 
 ```mermaid
 flowchart LR
     HOST["External scan host"] -->|"TCK / TMS / TDI"| TAP["dsd8_debug_tap<br/>16 TAP states"]
     TAP -->|"TDO"| HOST
-    TAP -->|"halt / run / step / breakpoint"| SYNC["2-flop synchronization<br/>into CPU clock"]
+    TAP -->|"halt / run / step"| SYNC["2-flop single-bit synchronizers<br/>into CPU clock"]
+    TAP <-->|"held enable/address + request/ack toggle"| BUNDLE["bundled-data CDC"]
     SYNC --> CPU["dsd8_cpu_impl"]
+    BUNDLE --> CPU
     CPU -->|"halted, PC, IR, flags, reg data"| TAP
     CPU -->|"retire + writeback"| CAPTURE["Debug snapshot and<br/>8-entry trace buffer"]
     CAPTURE -->|"REG_READ / TRACE_READ data"| TAP
@@ -395,11 +398,12 @@ sequenceDiagram
     participant Host as Scan host
     participant TAP as TAP (TCK)
     participant CPU as CPU clock domain
-    Host->>TAP: TMS high for >= 5 TCK edges (reset TAP)
+    Host->>TAP: TMS high for >= 5 TCK edges (reset TAP and controls)
     Host->>TAP: Shift instruction 2 into IR (CONTROL), LSB first
     Host->>TAP: Shift 32-bit CONTROL word, LSB first
-    TAP->>CPU: Halt/run/step and breakpoint configuration
-    Note over TAP,CPU: Control signals cross through synchronizers
+    TAP->>CPU: Halt/run/step through 2-flop synchronizers
+    TAP->>CPU: Held breakpoint bundle plus request toggle
+    CPU-->>TAP: Breakpoint acknowledgement toggle
     CPU-->>TAP: Halted state, PC, IR, flags, register/trace values
     Host->>TAP: Select STATUS / REG_READ / TRACE_READ
     TAP-->>Host: Capture and shift out 32-bit data, LSB first
@@ -407,8 +411,10 @@ sequenceDiagram
 
 The interface is JTAG-style, not a complete IEEE 1149.1 implementation: it has
 no boundary-scan chain, chain discovery, external TRST pin, or full external
-debugger protocol. Halt the CPU before taking a multi-register snapshot if
-coherent state is required.
+debugger protocol. A five-TMS reset restores `IDCODE` and inactive TCK-domain
+controls; `rst_n` is a separate reset sampled by the relevant clock domains.
+Halt the CPU before taking a multi-register snapshot if coherent state is
+required.
 
 ## 10. Assembly, simulation, and verification pipeline
 
@@ -443,9 +449,10 @@ Unit tests are separate from conformance:
 flowchart LR
     TBFILES["tb/tb_*.v<br/>except tb_dsd8.v"] --> COMPILE["Compile each against rtl/*.v"]
     COMPILE --> SIM["Run each with vvp"]
-    SIM --> MARKER{"Expected PASS/FAIL marker?"}
-    MARKER -->|"TESTBENCH: PASS"| UNITPASS["Unit test passes"]
-    MARKER -->|"FAIL, missing marker,<br/>or compile error"| UNITFAIL["Unit test fails"]
+    SIM --> MARKER{"Exactly one valid marker<br/>and simulator status 0?"}
+    MARKER -->|"one PASS"| UNITPASS["Unit test passes"]
+    MARKER -->|"one FAIL"| UNITFAIL["Test failure"]
+    MARKER -->|"missing/duplicate marker,<br/>compile or simulator error"| UNITERROR["Runner error"]
     DSD8TB["tb_dsd8.v"] --> CONF["run_conformance.py separately"]
 ```
 
@@ -486,7 +493,8 @@ Key RTL roles:
 
 | File | Role |
 |---|---|
-| `rtl/dsd8_cpu.v` | CPU implementation, interface wrapper, datapath wiring, debug capture |
+| `rtl/dsd8_cpu.v` | Frozen CPU interface wrapper with debug controls tied inactive |
+| `rtl/dsd8_cpu_impl.v` | CPU datapath/control implementation, debug capture, trace, and CDC bridge |
 | `rtl/prog_counter.v` | 9-bit PC increment/load/hold |
 | `rtl/instr_decoder.v` | Combinational instruction-field extraction |
 | `rtl/instr_memory.v` | 512 x 16 program image loaded with `$readmemh` |
@@ -513,8 +521,8 @@ Key RTL roles:
 - Local test coverage passing does not establish full compliance with an
   official course conformance suite or physical FPGA timing/electrical
   behavior.
-- The current project work and command results are also recorded in
-  [WORK_LOG.md](../WORK_LOG.md).
+- The current command results and unresolved limitations are recorded in
+  `docs/verification_audit_report.md`.
 
 From the project root:
 

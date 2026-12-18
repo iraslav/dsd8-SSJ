@@ -25,8 +25,11 @@ module tb_debug_cpu;
     reg debug_run_request;
     reg debug_break_enable;
     reg [8:0] debug_break_addr;
+    reg debug_break_update_toggle;
+    reg debug_tap_reset_toggle;
     reg [2:0] debug_reg_addr;
     reg [2:0] debug_trace_index;
+    wire debug_break_ack_toggle;
     wire debug_halted;
     wire [8:0] debug_pc;
     wire [15:0] debug_ir;
@@ -35,6 +38,14 @@ module tb_debug_cpu;
     wire [31:0] debug_trace_data;
     integer retire_count;
     integer errors;
+    reg [1023:0] vcd_path;
+
+    initial begin
+        if ($value$plusargs("VCD=%s", vcd_path)) begin
+            $dumpfile(vcd_path);
+            $dumpvars(0, tb_debug_cpu);
+        end
+    end
 
     always #5 clk = ~clk;
 
@@ -79,8 +90,11 @@ module tb_debug_cpu;
         .debug_run_request(debug_run_request),
         .debug_break_enable(debug_break_enable),
         .debug_break_addr(debug_break_addr),
+        .debug_break_update_toggle(debug_break_update_toggle),
+        .debug_tap_reset_toggle(debug_tap_reset_toggle),
         .debug_reg_addr(debug_reg_addr),
         .debug_trace_index(debug_trace_index),
+        .debug_break_ack_toggle(debug_break_ack_toggle),
         .debug_halted(debug_halted),
         .debug_pc(debug_pc),
         .debug_ir(debug_ir),
@@ -108,6 +122,8 @@ module tb_debug_cpu;
         debug_run_request = 1'b0;
         debug_break_enable = 1'b0;
         debug_break_addr = 9'h000;
+        debug_break_update_toggle = 1'b0;
+        debug_tap_reset_toggle = 1'b0;
         debug_reg_addr = 3'h3;
         debug_trace_index = 3'h0;
         retire_count = 0;
@@ -143,7 +159,8 @@ module tb_debug_cpu;
 
         debug_break_enable = 1'b1;
         debug_break_addr = 9'h002;
-        wait_cycles(4);
+        debug_break_update_toggle = ~debug_break_update_toggle;
+        wait_cycles(8);
         debug_run_request = 1'b1;
         wait_cycles(10);
         if (!debug_halted || debug_pc !== 9'h002 || retire_count != 6) begin

@@ -48,8 +48,11 @@ module dsd8_debug_top #(
     wire debug_run_request;
     wire debug_break_enable;
     wire [8:0] debug_break_addr;
+    wire debug_break_update_toggle;
+    wire debug_tap_reset_toggle;
     wire [2:0] debug_reg_addr;
     wire [2:0] debug_trace_index;
+    wire debug_break_ack_toggle;
     wire debug_halted;
     wire [8:0] debug_pc;
     wire [15:0] debug_ir;
@@ -91,8 +94,11 @@ module dsd8_debug_top #(
         .debug_run_request  (debug_run_request),
         .debug_break_enable (debug_break_enable),
         .debug_break_addr   (debug_break_addr),
+        .debug_break_update_toggle (debug_break_update_toggle),
+        .debug_tap_reset_toggle (debug_tap_reset_toggle),
         .debug_reg_addr     (debug_reg_addr),
         .debug_trace_index  (debug_trace_index),
+        .debug_break_ack_toggle (debug_break_ack_toggle),
         .debug_halted       (debug_halted),
         .debug_pc           (debug_pc),
         .debug_ir           (debug_ir),
@@ -112,6 +118,9 @@ module dsd8_debug_top #(
         .debug_run_request   (debug_run_request),
         .debug_break_enable  (debug_break_enable),
         .debug_break_addr    (debug_break_addr),
+        .debug_break_update_toggle (debug_break_update_toggle),
+        .debug_tap_reset_toggle    (debug_tap_reset_toggle),
+        .debug_break_ack_toggle    (debug_break_ack_toggle),
         .debug_reg_addr      (debug_reg_addr),
         .debug_trace_index   (debug_trace_index),
         .debug_halted        (debug_halted),

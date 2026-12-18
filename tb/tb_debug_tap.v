@@ -13,6 +13,9 @@ module tb_debug_tap;
     wire [8:0] break_addr;
     wire [2:0] reg_addr;
     wire [2:0] trace_index;
+    wire break_update_toggle;
+    wire tap_reset_toggle;
+    reg break_ack_toggle;
     reg debug_halted;
     reg [8:0] debug_pc;
     reg [15:0] debug_ir;
@@ -21,6 +24,14 @@ module tb_debug_tap;
     reg [31:0] debug_trace_data;
     integer errors;
     reg [31:0] scan_result;
+    reg [1023:0] vcd_path;
+
+    initial begin
+        if ($value$plusargs("VCD=%s", vcd_path)) begin
+            $dumpfile(vcd_path);
+            $dumpvars(0, tb_debug_tap);
+        end
+    end
 
     dsd8_debug_tap dut (
         .tck(tck), .rst_n(rst_n), .tms(tms), .tdi(tdi), .tdo(tdo),
@@ -31,6 +42,9 @@ module tb_debug_tap;
         .debug_break_addr(break_addr),
         .debug_reg_addr(reg_addr),
         .debug_trace_index(trace_index),
+        .debug_break_update_toggle(break_update_toggle),
+        .debug_tap_reset_toggle(tap_reset_toggle),
+        .debug_break_ack_toggle(break_ack_toggle),
         .debug_halted(debug_halted),
         .debug_pc(debug_pc),
         .debug_ir(debug_ir),
@@ -94,11 +108,19 @@ module tb_debug_tap;
         debug_flags = 4'hD;
         debug_reg_data = 8'h5A;
         debug_trace_data = 32'h0123_4567;
+        break_ack_toggle = 1'b0;
         errors = 0;
         scan_result = 0;
 
         repeat (2) tap_cycle(1'b1, 1'b0);
         rst_n = 1'b1;
+        if (dut.current_ir !== 4'h1 || halt_request !== 1'b0 ||
+            step_request !== 1'b0 || run_request !== 1'b0 ||
+            break_enable !== 1'b0 || break_addr !== 9'h000 ||
+            reg_addr !== 3'h0 || trace_index !== 3'h0) begin
+            $display("external reset defaults mismatch");
+            errors = errors + 1;
+        end
         repeat (5) tap_cycle(1'b1, 1'b0);
         tap_cycle(1'b0, 1'b0);
 
@@ -117,6 +139,15 @@ module tb_debug_tap;
             $display("CONTROL update mismatch");
             errors = errors + 1;
         end
+        // Attempt a second breakpoint payload before acknowledging the first.
+        // The TAP must reject the early update and keep the original bundle.
+        scan_data(32'h0000_0A0C, scan_result);
+        if (break_enable !== 1'b1 || break_addr !== 9'h129 ||
+            reg_addr !== 3'h0 || trace_index !== 3'h0) begin
+            $display("pending breakpoint update was not rejected");
+            errors = errors + 1;
+        end
+        break_ack_toggle = break_update_toggle;
 
         scan_data(32'h0000_194E, scan_result);
         if (halt_request !== 1'b0 || step_request !== 1'b1 ||
@@ -150,6 +181,37 @@ module tb_debug_tap;
         scan_data(32'h0000_0000, scan_result);
         if (scan_result !== 32'h0123_4567) begin
             $display("TRACE_READ mismatch: got %08x", scan_result);
+            errors = errors + 1;
+        end
+
+        // Reset after a non-default instruction, command updates, and an
+        // already-shifted DR must restore the complete TAP/debug state.
+        repeat (5) tap_cycle(1'b1, 1'b0);
+        tap_cycle(1'b0, 1'b0);
+        if (dut.current_ir !== 4'h1 || halt_request !== 1'b0 ||
+            step_request !== 1'b0 || run_request !== 1'b0 ||
+            break_enable !== 1'b0 || break_addr !== 9'h000 ||
+            reg_addr !== 3'h0 || trace_index !== 3'h0) begin
+            $display("TMS TAP reset defaults mismatch");
+            errors = errors + 1;
+        end
+
+        // The default instruction is immediately usable after reset.
+        scan_data(32'h0000_0000, scan_result);
+        if (scan_result !== 32'h4453_4438) begin
+            $display("post-reset IDCODE mismatch: got %08x", scan_result);
+            errors = errors + 1;
+        end
+
+        // Subsequent IR/DR operation must still work after the TMS reset.
+        break_ack_toggle = break_update_toggle;
+        repeat (3) tap_cycle(1'b0, 1'b0);
+        select_instruction(4'h2);
+        scan_data(32'h0000_0A0C, scan_result);
+        break_ack_toggle = break_update_toggle;
+        if (break_enable !== 1'b1 || break_addr !== 9'h141 ||
+            reg_addr !== 3'h0 || trace_index !== 3'h0) begin
+            $display("post-reset CONTROL update mismatch");
             errors = errors + 1;
         end
 

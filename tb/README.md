@@ -22,13 +22,22 @@ also serves as an example of the pattern:
 4. Count mismatches and print exactly one final line:
    `TESTBENCH: PASS` or `TESTBENCH: FAIL (N errors)`.
 
-`scripts/run_unit_tests.py` looks for those two exact strings on
-stdout -- keep the convention in every testbench you add, and name
-files `tb_<module>.v` so the script finds them automatically.
+`scripts/run_unit_tests.py` requires compilation success, simulator exit status
+zero, and exactly one valid verdict. Duplicate or contradictory verdicts,
+missing verdicts, and non-zero simulator exits are errors. Keep the convention
+in every testbench you add, and name files `tb_<module>.v` so the script finds
+them automatically.
 
-`tb_debug_tap.v` checks IDCODE, debug control updates, and captured
-status, register, and trace data through the TAP scan path.
+`tb_debug_tap.v` checks IDCODE, debug control updates, captured status,
+register, and trace data through the TAP scan path, plus external reset and
+the five-TMS TAP reset sequence.
 `tb_debug_cpu.v` checks synchronized halt, single-step, breakpoint, and
 trace behavior at the CPU boundary.
+`tb_debug_breakpoint_cdc.v` drives unrelated TCK and CPU clocks and checks
+coherent multi-bit breakpoint updates while running and halted, disable and
+re-enable, and reset during an outstanding transfer.
 `tb_io_stall.v` checks stable I/O requests and verifies that the PC,
 register writeback, and retire trace wait for `io_ready`.
+
+`tests/test_run_unit_tests.py` exercises the runner's mocked compile/simulation
+classification policy, including empty suites and missing simulator tools.

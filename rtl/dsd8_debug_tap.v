@@ -13,6 +13,9 @@ module dsd8_debug_tap (
     output reg  [8:0]  debug_break_addr,
     output reg  [2:0]  debug_reg_addr,
     output reg  [2:0]  debug_trace_index,
+    output reg         debug_break_update_toggle,
+    output reg         debug_tap_reset_toggle,
+    input  wire        debug_break_ack_toggle,
     input  wire        debug_halted,
     input  wire [8:0]  debug_pc,
     input  wire [15:0] debug_ir,
@@ -49,6 +52,12 @@ module dsd8_debug_tap (
     reg [3:0] ir_shift;
     reg [3:0] current_ir;
     reg [31:0] dr_shift;
+    reg        break_update_pending;
+    reg        debug_break_ack_meta;
+    reg        debug_break_ack_sync;
+
+    wire break_transfer_ready = !break_update_pending ||
+                                 (debug_break_ack_sync == debug_break_update_toggle);
 
     always @* begin
         case (state)
@@ -85,59 +94,101 @@ module dsd8_debug_tap (
             debug_break_addr <= 9'h000;
             debug_reg_addr <= 3'h0;
             debug_trace_index <= 3'h0;
+            debug_break_update_toggle <= 1'b0;
+            debug_tap_reset_toggle <= 1'b0;
+            break_update_pending <= 1'b0;
+            debug_break_ack_meta <= 1'b0;
+            debug_break_ack_sync <= 1'b0;
         end else begin
+            debug_break_ack_meta <= debug_break_ack_toggle;
+            debug_break_ack_sync <= debug_break_ack_meta;
             state <= next_state;
-            case (state)
-                CAPTURE_IR: ir_shift <= 4'b0001;
-                SHIFT_IR:   ir_shift <= {tdi, ir_shift[3:1]};
-                UPDATE_IR:  current_ir <= ir_shift[3:0];
-                CAPTURE_DR: begin
-                    case (current_ir)
-                        IR_IDCODE: dr_shift <= 32'h4453_4438;
-                        IR_CONTROL: dr_shift <= {14'h0000, debug_trace_index,
-                                                 debug_reg_addr, debug_break_addr,
-                                                 debug_break_enable, 2'b00};
-                        IR_STATUS: dr_shift <= {2'b00, debug_halted, debug_flags,
-                                                debug_pc, debug_ir};
-                        IR_REG_READ: dr_shift <= {24'h000000, debug_reg_data};
-                        IR_TRACE_READ: dr_shift <= debug_trace_data;
-                        default: dr_shift <= 32'h0000_0000;
-                    endcase
+            if ((next_state == TEST_LOGIC_RESET) && (state != TEST_LOGIC_RESET)) begin
+                // A five-clock TMS-high sequence is a TAP reset, not merely an
+                // FSM transition. Restore the default instruction and all
+                // TCK-domain debugger controls.
+                ir_shift <= 4'b0001;
+                current_ir <= IR_IDCODE;
+                dr_shift <= 32'h0000_0000;
+                debug_halt_request <= 1'b0;
+                debug_step_request <= 1'b0;
+                debug_run_request <= 1'b0;
+                debug_break_enable <= 1'b0;
+                debug_break_addr <= 9'h000;
+                debug_reg_addr <= 3'h0;
+                debug_trace_index <= 3'h0;
+
+                // Notify the CPU domain independently of the breakpoint data
+                // handshake. This cannot be cancelled by a pending request
+                // toggle changing twice before the CPU samples it.
+                debug_tap_reset_toggle <= ~debug_tap_reset_toggle;
+                break_update_pending <= 1'b0;
+            end else begin
+                if (break_update_pending &&
+                    (debug_break_ack_sync == debug_break_update_toggle)) begin
+                    break_update_pending <= 1'b0;
                 end
-                SHIFT_DR: begin
-                    if (current_ir >= IR_IDCODE && current_ir <= IR_TRACE_READ)
-                        dr_shift <= {tdi, dr_shift[31:1]};
-                    else
-                        dr_shift[0] <= tdi;
-                end
-                UPDATE_DR: begin
-                    if (current_ir == IR_CONTROL) begin
-                        debug_break_enable <= dr_shift[2];
-                        debug_break_addr <= dr_shift[11:3];
-                        debug_reg_addr <= dr_shift[14:12];
-                        debug_trace_index <= dr_shift[17:15];
-                        case (dr_shift[1:0])
-                            2'b01: begin
-                                debug_halt_request <= 1'b1;
-                                debug_run_request <= 1'b0;
-                            end
-                            2'b10: begin
-                                debug_halt_request <= 1'b0;
-                                debug_step_request <= ~debug_step_request;
-                                debug_run_request <= 1'b0;
-                            end
-                            2'b11: begin
-                                debug_halt_request <= 1'b0;
-                                debug_run_request <= ~debug_run_request;
-                            end
-                            default: begin
-                            end
+
+                case (state)
+                    CAPTURE_IR: ir_shift <= 4'b0001;
+                    SHIFT_IR:   ir_shift <= {tdi, ir_shift[3:1]};
+                    UPDATE_IR:  current_ir <= ir_shift[3:0];
+                    CAPTURE_DR: begin
+                        case (current_ir)
+                            IR_IDCODE: dr_shift <= 32'h4453_4438;
+                            IR_CONTROL: dr_shift <= {14'h0000, debug_trace_index,
+                                                     debug_reg_addr, debug_break_addr,
+                                                     debug_break_enable, 2'b00};
+                            IR_STATUS: dr_shift <= {2'b00, debug_halted, debug_flags,
+                                                    debug_pc, debug_ir};
+                            IR_REG_READ: dr_shift <= {24'h000000, debug_reg_data};
+                            IR_TRACE_READ: dr_shift <= debug_trace_data;
+                            default: dr_shift <= 32'h0000_0000;
                         endcase
                     end
-                end
-                default: begin
-                end
-            endcase
+                    SHIFT_DR: begin
+                        if (current_ir >= IR_IDCODE && current_ir <= IR_TRACE_READ)
+                            dr_shift <= {tdi, dr_shift[31:1]};
+                        else
+                            dr_shift[0] <= tdi;
+                    end
+                    UPDATE_DR: begin
+                        if (current_ir == IR_CONTROL) begin
+                            // Selectors are local TCK state. Breakpoint fields
+                            // are accepted only after the previous bundle was
+                            // acknowledged; an early update is rejected.
+                            if (break_transfer_ready) begin
+                                debug_break_enable <= dr_shift[2];
+                                debug_break_addr <= dr_shift[11:3];
+                                debug_break_update_toggle <=
+                                    ~debug_break_update_toggle;
+                                break_update_pending <= 1'b1;
+                            end
+                            debug_reg_addr <= dr_shift[14:12];
+                            debug_trace_index <= dr_shift[17:15];
+                            case (dr_shift[1:0])
+                                2'b01: begin
+                                    debug_halt_request <= 1'b1;
+                                    debug_run_request <= 1'b0;
+                                end
+                                2'b10: begin
+                                    debug_halt_request <= 1'b0;
+                                    debug_step_request <= ~debug_step_request;
+                                    debug_run_request <= 1'b0;
+                                end
+                                2'b11: begin
+                                    debug_halt_request <= 1'b0;
+                                    debug_run_request <= ~debug_run_request;
+                                end
+                                default: begin
+                                end
+                            endcase
+                        end
+                    end
+                    default: begin
+                    end
+                endcase
+            end
         end
     end
 

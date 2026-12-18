@@ -1,12 +1,12 @@
 # DSD-8 Processor — Team SSJ (Sukkur IBA University)
 
-**An 8-bit Harvard microprocessor in Verilog-2005, extended with a lightweight 4-wire IEEE 1149.1-derived JTAG Debug Test Access Port (TAP)**
+**An 8-bit Harvard microprocessor in Verilog-2005, extended with a lightweight 4-wire JTAG-style educational debug TAP**
 
 Digital System Design · End-of-Semester Project · Sukkur IBA University · Supervisor: **Dr. Asim Samejo**
 
 ![DSD-8 System Architecture](assets/dsd8_architecture.jpg)
 
-The CPU core sits at the center of a Harvard memory architecture (`512 × 16-bit` instruction ROM and `256 × 8-bit` data RAM). All standard peripherals (`SWITCHES`, `BUTTONS`, `LEDS`, 7-segment display, `UART`, `TIMER`, `SLOW_ECHO`) are reached through the `io_bus` using `IN` / `OUT` instructions. Our hardware extension adds a **lightweight JTAG-style Debug TAP** (`dsd8_debug_tap` + `dsd8_debug_top`) across an asynchronous `TCK ↔ clk` clock-domain boundary without altering the ISA or the frozen conformance interface (`dsd8_cpu`).
+The CPU core sits at the center of a Harvard memory architecture (`512 × 16-bit` instruction ROM and `256 × 8-bit` data RAM). The board-facing design implements switches, buttons, LEDs, and seven-segment outputs through `io_bus`; UART, timer, and `SLOW_ECHO` are behavioral peripherals supplied only by `sim/peripherals.v` for simulation. The optional `dsd8_debug_top` adds a **JTAG-style educational debug TAP** (`dsd8_debug_tap` + `dsd8_debug_top`) across an asynchronous `TCK ↔ clk` clock-domain boundary without altering the ISA or the frozen conformance interface (`dsd8_cpu`).
 
 ---
 
@@ -17,11 +17,11 @@ Every row below reports a verified result from running the repository's scripts 
 | Item | Command | Result | Evidence |
 |---|---|---|---|
 | **Static Lint** | `make lint` | **Clean** (0 warnings on `dsd8_top` & `dsd8_debug_top`) | Verilator `--lint-only -Wall` (`scripts/lint.sh`) |
-| **Unit Testbenches** | `make test` | **4 / 4 PASS** (`tb_alu_example`, `tb_io_stall`, `tb_debug_tap`, `tb_debug_cpu`) | Icarus Verilog (`scripts/run_unit_tests.py`) |
+| **Unit Testbenches** | `make test` | **5 / 5 PASS** (`tb_alu_example`, `tb_io_stall`, `tb_debug_tap`, `tb_debug_cpu`, `tb_debug_breakpoint_cdc`) | Icarus Verilog (`scripts/run_unit_tests.py`) |
 | **Conformance Suite** | `make conformance` | **12 / 12 PASS** (206 / 206 retired instructions match golden model) | `scripts/run_conformance.py` vs `tools/dsd8sim.py` |
 | **Measured CPI (all 12 programs)** | VCD cycle count (`rst_n=1` to `halted=1`) | **1.112** overall (229 cycles / 206 retired); **1.000–1.023** on non-stalled programs | Measured from Icarus VCDs (Section 14) |
 | **Constrained-Random ALU Test** | `tb/tb_alu_example.v` | **PASS** (directed corners + 10,000 random pairs × 8 ops = 80,000+ checks) | `make test` |
-| **Waveforms Generated** | `make waveform PROGRAM=...` | Real `.vcd` captures for `sample01_multiply` and `case09_io_wait` | `assets/wave_sample01_real.png`, `assets/wave_case09_io_wait_real.png` |
+| **Waveforms Generated** | `make waveform PROGRAM=...` | Real `.vcd` captures for `sample01_multiply` and `case09_io_wait`; debug CDC is covered by a self-checking regression | `build/waveforms/*.vcd`, `tb/tb_debug_breakpoint_cdc.v` |
 | **FPGA Place-and-Route / Timing** | — | Not run; no board clock-frequency claim is made | Open item (Section 16) |
 
 ---
@@ -102,8 +102,8 @@ We are a three-member team in the Digital System Design course at **Sukkur IBA U
 |---|---|---|
 | **Icarus Verilog** | `12.0` (`iverilog`, `vvp`) | Open-source, fast CLI compilation, identical locally and in CI |
 | **Verilator** | `5.020` (`--lint-only -Wall`) | Strict static checks for width mismatches, latches, and duplicate modules |
-| **Python 3** | Assembler, golden simulator, test runners, VCD waveform plotting | Matches supplied course toolchain; portable across Linux/WSL/Windows |
-| **GTKWave** | `.vcd` + `.gtkw` interactive waveform inspection | Directly opens Icarus VCD dumps (`waveforms/sample01_multiply.gtkw`) |
+| **Python 3** | Assembler, golden simulator, test runners, and VCD-generation orchestration | Matches supplied course toolchain; portable across Linux/WSL/Windows |
+| **GTKWave** | `.vcd` + `.gtkw` interactive waveform inspection | Installed in the audit environment; GUI inspection requires a display |
 | **GNU Make** | `make lint`, `make test`, `make conformance`, `make all`, `make waveform` | Single-command reproducibility |
 | **Git + GitHub** | Version control, feature branches, PR reviews | Enforces clean module ownership and CI checks |
 
@@ -155,7 +155,7 @@ DSD-8 is an 8-bit Harvard microprocessor with fixed 16-bit instructions, separat
 | R1–R2 | 8 general-purpose 8-bit registers; `R0` not hard-wired to 0 | `rtl/register_file.v` (`regs[0:7]`) | **Met** |
 | R3 | Only the 8 ALU/CMP instructions update `Z N C V` | `flags_we` asserted only for `4'h4`–`4'hB` in `control_unit.v` | **Met** (`case11_flags_preserved`) |
 | R4–R5 | 512×16 ROM (`$readmemh`), 256×8 RAM | `rtl/instr_memory.v`, `rtl/data_memory.v` | **Met** |
-| R6, R16 | Reset clears registers, flags, PC, and data memory | `regs`, `flags`, `pc` cleared on `!rst_n`; `data_memory` cleared via `initial` block | **Partial** (warm `rst_n` does not re-zero `data_memory`) |
+| R6, R16 | Reset clears registers, flags, PC, and data memory | `regs`, `flags`, `pc` clear on `!rst_n`; `data_memory` starts zero through its initialization loop | **Partial** (the frozen RAM interface has no warm-reset clear) |
 | R7 | Synchronous active-low reset (`rst_n`) | `always @(posedge clk) if (!rst_n)` across all sequential modules | **Met** |
 | R8–R9 | `HLT` freezes PC and architectural state | `control_unit.v` enters `STOPPED`, `pc_en = 0`, `halted = 1` | **Met** |
 | R10–R11 | Reserved bits = 0; `IN`/`OUT` honour `io_ready` | `tools/dsd8asm.py`; `control_unit.v` `IO_WAIT` state | **Met** (`tb_io_stall`, `case09_io_wait`) |
@@ -165,7 +165,7 @@ DSD-8 is an 8-bit Harvard microprocessor with fixed 16-bit instructions, separat
 | R15 | 9-bit arithmetic for `ADD`/`SUB`; `C` = no borrow | `rtl/alu.v` (`extended_sum`) | **Met** |
 | R17–R18 | Branch on `cond`+`flags`; `ST` data from `rd` | `ra2 = (opcode == 4'h3 \|\| opcode == 4'hE) ? rd : rs2` | **Met** |
 | R19–R21 | `io_bus` port decode, unmapped reads `0x00`, never stalls forever | `rtl/io_bus.v` + `sim/peripherals.v` | **Met** (`case10_unmapped_io`) |
-| R23–R25 | Zero unused trace fields; unit tests + 10,000-pair random ALU test | `tb_alu_example.v` (80,000+ checks), `tb_io_stall.v`, `tb_debug_tap.v`, `tb_debug_cpu.v` | **Met** |
+| R23–R25 | Zero unused trace fields; unit tests + 10,000-pair random ALU test | `tb_alu_example.v` (80,000+ checks), I/O/debug/TAP/CDC benches | **Met** for the local regression scope |
 
 ---
 
@@ -198,9 +198,9 @@ flowchart TD
 | `0x02` | `LEDS` | W | Drives `leds[7:0]` on `io_wr && io_ready` |
 | `0x10` | `SEG_VALUE` | W | Low nibble decoded to 7-segment `seg[6:0]` |
 | `0x11` | `SEG_ENABLE` | W | Active-low digit anodes `an = ~seg_enable[3:0]` |
-| `0x20`–`0x22` | `UART_TX/RX/STATUS` | R/W | Simulation UART behavioral model |
-| `0x30`–`0x31` | `TIMER_COUNT/CTRL` | R/W | Simulation 8-bit timer (bit 0: enable, bit 1: clear) |
-| `0x40` | `SLOW_ECHO` | R/W | Echoes last written byte; holds `io_ready` low for **0–7 cycles** |
+| `0x20`–`0x22` | `UART_TX/RX/STATUS` | R/W | Simulation-only behavioral model; not connected by the board tops |
+| `0x30`–`0x31` | `TIMER_COUNT/CTRL` | R/W | Simulation-only 8-bit timer; not connected by the board tops |
+| `0x40` | `SLOW_ECHO` | R/W | Simulation-only echo model; holds `io_ready` low for **0–7 cycles** |
 | Other | Unmapped | R/W | Reads return `0x00`, writes discarded, never stalls |
 
 ---
@@ -243,13 +243,31 @@ Captured directly from Icarus Verilog (`build/waveforms/case09_io_wait.vcd`):
 
 ---
 
-## 8. Our additional part: Lightweight JTAG Debug TAP
+## 8. Our additional part: JTAG-style educational debug TAP
 
 ### 8.1 History & Background of JTAG (IEEE 1149.1)
 
 In the mid-1980s, rising pin counts, multi-layer PCBs, and surface-mount / BGA packages made physical "bed-of-nails" in-circuit probing impractical. In 1985, a consortium of semiconductor and systems companies formed the **Joint Test Action Group (JTAG)** to standardize a minimal-pin serial test interface, ratified in 1990 as **IEEE Std 1149.1 (*Standard Test Access Port and Boundary-Scan Architecture*)**.
 
 What began as a 4-wire (`TCK`, `TMS`, `TDI`, `TDO`) boundary-scan protocol for PCB interconnect testing evolved into the industry-standard transport for **on-chip processor debugging** (used in ARM CoreSight, RISC-V Debug Specification, and FPGA vendor tools), because it allows a host debugger to halt, single-step, set breakpoints, and inspect internal registers without consuming architectural instruction opcodes or data-memory addresses.
+
+In beginner terms, debugging is needed because a final wrong value does not
+identify the first bad instruction. JTAG gives a host four wires to send a
+command and receive a result. `TCK` clocks the scan interface, `TMS` chooses
+its state, `TDI` carries serial input, and `TDO` carries serial output. The TAP
+controller uses those bits to select an instruction register (IR) or data
+register (DR), capture a value, shift it, and apply an updated command.
+
+The implementation contains the standard 16-state TAP sequence:
+
+| State group | States and purpose |
+|---|---|
+| Reset/idle | `TEST_LOGIC_RESET` restores `IDCODE` and inactive controls; `RUN_TEST_IDLE` waits between scans |
+| Data path | `SELECT_DR_SCAN`, `CAPTURE_DR`, `SHIFT_DR`, `EXIT1_DR`, `PAUSE_DR`, `EXIT2_DR`, `UPDATE_DR` select, capture, shift, pause, and apply a DR |
+| Instruction path | `SELECT_IR_SCAN`, `CAPTURE_IR`, `SHIFT_IR`, `EXIT1_IR`, `PAUSE_IR`, `EXIT2_IR`, `UPDATE_IR` select, capture, shift, pause, and apply an IR |
+
+The full state-by-state beginner explanation is in
+[`docs/built_in_debugger_novelty.md`](docs/built_in_debugger_novelty.md).
 
 ### 8.2 How Our Lightweight JTAG TAP Is Derived & Designed
 
@@ -290,9 +308,17 @@ Our implementation (`rtl/dsd8_debug_tap.v` + `rtl/dsd8_debug_top.v`) derives a *
 
 1. **Non-Intrusive System Bring-Up**: Allows halting, single-stepping, and inspecting `PC`, `IR`, `ZNCV` flags, `R0`–`R7`, and the last 8 retired instructions without modifying the instruction set or program ROM.
 2. **CDC & Breakpoint Safety**:
-   - All `tck`-domain requests (`halt`, `step`, `run`, `break_enable`, `break_addr[8:0]`) pass through 2-flop synchronizers (`*_meta` / `*_sync`) in `dsd8_cpu_impl.v`.
-   - `breakpoint_hit` requires `(debug_break_addr_meta == debug_break_addr_sync)` so a multi-bit address change across `tck → clk` cannot trigger a false breakpoint on a torn bus value.
-   - Toggle-based `STEP` and `RUN` signaling ensures a second `RUN` after hitting a breakpoint always generates a clean edge in `clk`.
+   - Halt, step, and run are single-bit command signals synchronized with two
+     CPU-clock flip-flops.
+   - Breakpoint enable and address are one bundled payload. The TAP holds the
+     payload stable while a request toggle crosses two CPU-clock synchronizer
+     stages; the CPU captures both fields on one `clk` edge and returns an
+     acknowledgement toggle through two `TCK` synchronizer stages.
+   - The TAP rejects a second breakpoint payload until the first is
+     acknowledged. The CPU compares only the captured destination bundle, not
+     independently synchronized address bits.
+   - Toggle-based `STEP` and `RUN` signaling ensures a second `RUN` after
+     hitting a breakpoint always generates a clean edge in `clk`.
 3. **Zero Cost When Disabled**: `dsd8_cpu.v` ties all debug inputs to `0` for `dsd8_top` and the conformance harness.
 
 ---
@@ -333,7 +359,7 @@ Our implementation (`rtl/dsd8_debug_tap.v` + `rtl/dsd8_debug_top.v`) derives a *
 | 1 | `rtl/dsd8_cpu.v` & `rtl/dsd8_cpu_impl.v` | `make test` failed (`0/4 ERROR`) and `verilator --lint-only` failed (`MODDUP`) | `dsd8_cpu_impl` was defined in both files and had diverged | Removed duplicate `dsd8_cpu_impl` from `dsd8_cpu.v`; added `dsd8_cpu_impl.v` to `run_conformance.py` |
 | 2 | `scripts/lint.sh`, `install_hooks.sh` | `make lint` exited `127` (`/usr/bin/env: 'bash\r'`) | Windows CRLF line endings | Converted shell scripts to LF (`lint: clean`) |
 | 3 | `rtl/dsd8_debug_tap.v` & `dsd8_cpu_impl.v` | Second `RUN` command after hitting a breakpoint did not resume CPU | `debug_run_request` was level-`1` and rising-edge detected | Changed `RUN` to toggle (`~debug_run_request`) and edge-detect `!=` |
-| 4 | `rtl/dsd8_cpu_impl.v` | Multi-bit `debug_break_addr[8:0]` CDC risked torn address comparison | 2-flop sync without multi-bit stability check | Added `(debug_break_addr_meta == debug_break_addr_sync)` guard on `breakpoint_hit` |
+| 4 | `rtl/dsd8_cpu_impl.v`, `rtl/dsd8_debug_tap.v` | Multi-bit `debug_break_addr[8:0]` CDC could capture a torn address and enable | Independent per-bit synchronizers and a comparison heuristic do not establish an atomic bus transfer | Added a held bundled enable/address payload with request/acknowledgement toggles; destination captures both fields coherently and TAP rejects updates while pending |
 | 5 | `rtl/dsd8_debug_tap.v` | Unknown IR codes shifted 32 zeros instead of standard 1-bit bypass | Missing `BYPASS` path in `SHIFT_DR` | Implemented 1-bit `dr_shift[0] <= tdi` for unknown IRs |
 | 6 | `tb/tb_debug_cpu.v`, `tb/tb_io_stall.v` | Reset-release race (`rst_n = 1` on `posedge clk`) caused simulator-dependent retire counts | Zero-delay race on `posedge clk` | Moved `rst_n = 1'b1` to `@(negedge clk)` |
 
@@ -346,8 +372,10 @@ Our implementation (`rtl/dsd8_debug_tap.v` + `rtl/dsd8_debug_top.v`) derives a *
 | **Static Lint** | `scripts/lint.sh` | `verilator --lint-only -Wall` on both `dsd8_top` and `dsd8_debug_top` |
 | **ALU Random** | `tb/tb_alu_example.v` | Directed edge cases + 10,000 random operand pairs across all 8 ALU ops |
 | **I/O Handshake** | `tb/tb_io_stall.v` | Verifies `io_rd`/`io_wr`/`io_port`/`io_wdata` stability and PC freeze while `io_ready == 0` |
-| **JTAG TAP Unit** | `tb/tb_debug_tap.v` | Scans `IDCODE`, `CONTROL`, `STATUS`, `REG_READ`, `TRACE_READ` over `TCK/TMS/TDI/TDO` |
+| **JTAG TAP Unit** | `tb/tb_debug_tap.v` | Scans `IDCODE`, `CONTROL`, `STATUS`, `REG_READ`, `TRACE_READ`, external reset, and TMS-sequence reset defaults |
 | **Debug CPU Unit** | `tb/tb_debug_cpu.v` | Verifies initial halt, single-step, breakpoint hit, trace entry, and step-over-breakpoint |
+| **Breakpoint CDC** | `tb/tb_debug_breakpoint_cdc.v` | Uses unrelated clocks; checks multi-bit updates while running/ halted, disable/re-enable, reset during transfer, and coherent capture |
+| **Runner policy** | `tests/test_run_unit_tests.py` | Mocks compilation/simulation outcomes, duplicate verdicts, empty suites, and missing simulators |
 | **System Conformance** | `tb/tb_dsd8.v` + `scripts/run_conformance.py` | Compares all 12 `.asm` programs line-by-line against `tools/dsd8sim.py` |
 
 ---
@@ -365,11 +393,12 @@ python3 scripts/run_unit_tests.py
 TESTBENCH                      RESULT
 --------------------------------------------------
 tb_alu_example.v               PASS
+tb_debug_breakpoint_cdc.v      PASS
 tb_debug_cpu.v                 PASS
 tb_debug_tap.v                 PASS
 tb_io_stall.v                  PASS
 --------------------------------------------------
-4 / 4 passed
+Total: 5 | Passed: 5 | Failed: 0 | Errors: 0
 
 python3 scripts/run_conformance.py
 
@@ -450,7 +479,7 @@ sample02_popcount              PASS
 ## 15. Key takeaways, challenges and lessons learned
 
 1. **Never keep duplicate module definitions**: Having `dsd8_cpu_impl` in both `dsd8_cpu.v` and `dsd8_cpu_impl.v` broke `make test` and `make lint` and allowed the two copies to diverge silently.
-2. **Multi-bit CDC requires stability/handshakes**: A 2-flop synchronizer per bit is safe for single-bit flags, but a 9-bit `break_addr` needs a stability check or handshake to avoid torn comparisons.
+2. **Multi-bit CDC requires a handshake**: A 2-flop synchronizer per bit is safe for single-bit flags, but a 9-bit `break_addr` must be held as bundled data and captured with a request/acknowledgement protocol.
 3. **Edge vs. toggle signaling across clock domains**: Toggle-based `STEP` and `RUN` requests cleanly support repeated resume commands from a breakpoint without extra handshakes.
 4. **Reset-release timing in testbenches matters**: Releasing `rst_n` on `@(negedge clk)` eliminates simulator-order races between Icarus Verilog and Verilator.
 
@@ -459,8 +488,9 @@ sample02_popcount              PASS
 ## 16. Known limitations and open items
 
 - **FPGA synthesis / place-and-route**: Not run on target hardware (e.g., Vivado/Basys 3); no $F_{\max}$ claim is made.
-- **Warm `rst_n` on `data_memory`**: `data_memory.v` has no `rst_n` port (frozen spec) and is cleared only via an `initial` block at simulation start.
+- **Warm `rst_n` on `data_memory`**: `data_memory.v` has no `rst_n` port (frozen spec) and is initialized to zero only at startup; a warm reset does not re-clear it.
 - **TAP `tck` during reset**: `dsd8_debug_tap` uses synchronous reset on `posedge tck` (to satisfy Verilator's `SYNCASYNCNET` check), so `tck` must toggle during reset or `TMS=1` must be held for 5 `tck` cycles.
+- **Breakpoint transfer timing**: A CONTROL update carrying a new breakpoint is accepted only after the previous breakpoint request has been acknowledged; an early breakpoint payload is rejected by the TAP.
 - **Live `STATUS` polling**: Reading `STATUS` via JTAG while the CPU is running can sample changing signals; halt the CPU before reading `STATUS`, `REG_READ`, or `TRACE_READ`.
 
 ---
@@ -481,7 +511,7 @@ sample02_popcount              PASS
 ```bash
 cd dsd8-SSJ
 make lint                                   # Verilator --lint-only -Wall
-make test                                   # 4/4 unit testbenches
+make test                                   # 5/5 unit testbenches
 make conformance                            # 12/12 conformance programs
 make all                                    # lint + test + conformance
 make waveform PROGRAM=sample01_multiply     # generate VCD in build/waveforms/
@@ -495,7 +525,7 @@ dsd8-SSJ/
 ├── tests/          # Conformance assembly programs (tests/conformance/*.asm)
 ├── tools/          # Two-pass assembler (dsd8asm.py) + golden simulator (dsd8sim.py)
 ├── scripts/        # lint.sh, run_unit_tests.py, run_conformance.py, install_hooks.sh
-├── docs/           # Debugger design notes & architecture diagrams
+├── docs/           # Debugger design notes, architecture diagrams, audit report
 ├── assets/         # Architecture, JTAG, real VCD waveforms, CPI chart, team photos
 └── Makefile        # Top-level lint, test, conformance, and waveform targets
 ```

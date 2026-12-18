@@ -4,19 +4,11 @@
 // Spec: Section 5.9. Port list is FROZEN -- note that it has no rst_n
 // of its own, unlike every other stateful module in this design.
 //
-// R16: all 256 bytes shall clear to 0x00 by reset, so a read of a
-// never-written location returns 0x00, not X. Test T09 checks this
-// deliberately.
-//
-// Because this module has no reset input, "cleared by reset" has to
-// come from somewhere else -- that is a genuine design decision worth
-// recording in your design report (Section 9.3, item 4). Two
-// legitimate answers: (a) initialise the memory array so it starts
-// zeroed (works in every simulator, and on FPGA targets whose block
-// RAM honours an initial value), or (b) have control_unit sequence 256
-// writes of 0x00 through the ordinary we/addr/wdata ports before
-// fetching the first real instruction. This stub does neither yet --
-// choose one and implement it.
+// The frozen interface has no rst_n input. The implementation therefore uses
+// an initialization loop to guarantee zero contents at startup. This is
+// sufficient for simulation and for FPGA targets that preserve inferred RAM
+// initialization; a warm rst_n assertion cannot clear this RAM without
+// changing the frozen interface or adding a separate clear sequence.
 
 module data_memory (
     input  wire       clk,
